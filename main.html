@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Chapter Alt</title>
+  <link rel="icon" type="image/x-icon" href="./logo.ico">
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Firebase (compat builds match app.js usage) -->
+  <script src="https://www.gstatic.com/firebasejs/9.19.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.19.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.19.0/firebase-storage-compat.js"></script>
+
+  <style>
+    :root{ --card:#0e0e0e; --line:#262626; --radius:14px; --muted:#9aa1a8; }
+
+    /* Overlay cloak */
+    #blackScreen{display:none; position:fixed; inset:0; background:#000; z-index:9999;}
+
+    /* Layout caps */
+    #container{ width:min(960px, calc(100% - 32px)); margin:0 auto; }
+    header{ margin:10px 0; color:#fff; opacity:.9; }
+
+    /* Non-chat screens */
+    #entryScreen, #makeAccountScreen, #loginScreen, #mainScreen{ max-width:900px; margin:12px auto; text-align:center; }
+    #settingsScreen{ max-width:980px; margin:12px auto; text-align:left; }
+    #settingsScreen h2{ text-align:center; margin:8px 0 16px; }
+    .settings-section{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-top:12px; }
+    .settings-grid{ display:grid; grid-template-columns:240px 1fr; gap:12px 18px; align-items:center; }
+    .settings-grid .fullrow{ grid-column:1 / -1; }
+    .sublabel{ color:var(--muted); font-size:.95rem; margin-top:4px; }
+
+    /* Color inputs */
+    .color-field{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .swatch{ width:200px; height:44px; padding:0; border:1px solid var(--line); border-radius:10px; background:#101010; cursor:pointer; appearance:none; }
+    .swatch::-webkit-color-swatch-wrapper{ padding:0; }
+    .swatch::-webkit-color-swatch{ border:none; border-radius:10px; }
+    .swatch::-moz-color-swatch{ border:none; border-radius:10px; }
+
+    .radio-row{ display:flex; gap:14px; align-items:center; }
+
+    /* Theme preview (animated only in preview box) */
+    #themePreview{ height:160px; border:1px solid var(--line); border-radius:12px; background:#101010; position:relative; overflow:hidden; }
+    #themePreview .blob{ position:absolute; width:260px; height:260px; border-radius:50%; filter:blur(40px); opacity:.55; animation:float 12s ease-in-out infinite; mix-blend-mode:screen; }
+    #themePreview .blob.b2{ width:300px; height:300px; animation-duration:14s; }
+    #themePreview .blob.b3{ width:220px; height:220px; animation-duration:16s; }
+    @keyframes float{ 0%{transform:translate(-20%,-10%)} 50%{transform:translate(35%,15%)} 100%{transform:translate(-20%,-10%)} }
+
+    .settings-actions{ display:flex; justify-content:center; gap:10px; margin-top:14px; }
+
+    /* Chat screen */
+    #chatHeader{ display:flex; align-items:center; gap:10px; justify-content:space-between; }
+    #chatHeader h2{ margin:0; }
+    #chatWindow{ margin:10px 0; min-height:300px; max-height:60vh; overflow:auto; border:1px solid var(--line); border-radius:12px; padding:8px; background:rgba(0,0,0,.35); }
+    .chatUsername{ font-weight:700; margin:0; text-align:left; } /* color is set by app.js */
+    #chatControls{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    #messageControls{ display:flex; align-items:center; gap:8px; flex:1; }
+    #messageInput{ width:100%; }
+
+    /* Call UI */
+    body.with-call{ margin-left:300px; transition:margin-left .2s ease; }
+    #callMenu{
+      position:fixed; left:0; top:0; bottom:0; width:300px; max-width:88vw;
+      background:rgba(20,20,20,.9); color:#fff; z-index:9000;
+      border-right:1px solid rgba(255,255,255,.08); display:none; padding:14px 12px;
+      box-sizing:border-box; backdrop-filter:blur(6px);
+    }
+    #callMenu h3{ margin:8px 0 6px; font-size:26px; }
+    #callParticipants{ white-space:pre-line; line-height:1.6; margin-top:10px; font-family:ui-sans-serif,system-ui; }
+    .clickable-user{ cursor:pointer; text-decoration:underline; }
+    .unclickable-user{ opacity:.55; cursor:not-allowed; }
+
+    /* Optional small badges to show next to usernames later (no JS yet) */
+    .status-pill{ display:inline-block; padding:2px 6px; border-radius:8px; font-size:11px; margin-left:6px; }
+    .status-muted{ background:#222; border:1px solid #333; }
+    .status-deafened{ background:#2a1a1a; border:1px solid #5b2a2a; }
+
+    #callViewer{
+      position:fixed; inset:0 0 0 300px; display:none; z-index:9001;
+      background:rgba(0,0,0,.85); color:#fff; padding:12px; box-sizing:border-box;
+    }
+    #callViewerContent{ height:calc(100% - 54px); }
+    .tile-placeholder{ color:#ddd; font-size:20px; display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+    .call-stage{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+    .call-main{ width:min(100%,1280px); max-height:86vh; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; background:#000; border-radius:16px; outline:1px solid #333; overflow:hidden; }
+    .call-main>video{ width:100%; height:100%; object-fit:contain; }
+    .call-pip{ position:absolute; right:16px; bottom:16px; width:min(28vw,360px); aspect-ratio:16/9; background:#000; border-radius:12px; outline:1px solid #333; overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.45); }
+    .call-pip>video{ width:100%; height:100%; object-fit:cover; }
+
+    /* ---- Apps panel (layout-only: no button color overrides) ---- */
+    #appsScreen{ display:none; }
+    .apps-card{
+      background:var(--card);
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      padding:18px;
+      margin-top:12px;
+    }
+    .apps-row{ display:flex; flex-wrap:wrap; gap:18px 22px; align-items:center; }
+    .apps-row h3{ width:100%; margin:0 0 10px 0; font-size:18px; }
+    /* DO NOT style buttons here — let global button styles handle appearance */
+  </style>
+</head>
+<body>
+  <div id="container">
+    <header>Chat App</header>
+    <main>
+      <!-- app.js references this id -->
+      <div id="usernameScreen" style="display:none;">
+        <input id="usernameInput" type="text" style="display:none;" />
+      </div>
+
+      <!-- Entry Screen -->
+      <div id="entryScreen">
+        <button id="makeAccountButton" onclick="goToMakeAccount()">Make an Account</button>
+        <button id="loginButton" onclick="goToLogin()">Log In</button>
+      </div>
+
+      <!-- Make Account Screen -->
+      <div id="makeAccountScreen" style="display:none;">
+        <h2>Create Your Account</h2>
+        <input id="accountUsernameInput" type="text" placeholder="Set your username" maxlength="20" />
+        <button id="setAccountUsernameButton" onclick="setAccountUsername()">Set Username</button>
+        <button id="confirmAccountButton" onclick="confirmAccount()">Continue</button>
+        <p class="error" id="accountError"></p>
+      </div>
+
+      <!-- Log In Screen -->
+      <div id="loginScreen" style="display:none;">
+        <h2>Log In</h2>
+        <input id="accountCodeInput" type="text" placeholder="Enter your account code" />
+        <button id="loginConfirmButton" onclick="login()">Log In</button>
+        <p class="error" id="loginError"></p>
+      </div>
+
+      <!-- Main Screen -->
+      <div id="mainScreen" style="display:none;">
+        <h2>Welcome!</h2>
+        <div style="display:flex; gap:24px; justify-content:center; flex-wrap:wrap;">
+          <button id="joinRoomButton" onclick="promptJoinRoom()">Join a Room</button>
+          <button id="createRoomButton" onclick="createRoom()">Create a Room</button>
+          <button onclick="goToApps()">Apps</button>
+          <button onclick="goToSettings()">Settings</button>
+        </div>
+
+        <div id="info-frame" style="margin-top:14px;">
+          <p><strong>Shift + Z</strong> toggles the privacy cloak.</p>
+          <p>Join room code <strong>1</strong> for the main chat.</p>
+          <p>Message limit: <strong>150</strong> characters.</p>
+        </div>
+      </div>
+
+      <!-- Settings Screen -->
+      <div id="settingsScreen" style="display:none;">
+        <h2>Settings</h2>
+
+        <section class="settings-section">
+          <div class="settings-grid">
+            <div>
+              <label for="usernameColorPicker"><strong>Username Color</strong></label>
+              <div class="sublabel">This color appears next to your messages for everyone.</div>
+            </div>
+            <div class="color-field">
+              <input type="color" id="usernameColorPicker" class="swatch" value="#4caf50" />
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-grid">
+            <div>
+              <label><strong>Custom Theme</strong></label>
+              <div class="sublabel">Choose Fill or Gradient, then confirm to apply.</div>
+            </div>
+            <div class="radio-row">
+              <label><input type="radio" name="themeType" id="themeTypeFill" checked /> Fill</label>
+              <label><input type="radio" name="themeType" id="themeTypeGradient" /> Gradient</label>
+            </div>
+
+            <div><label for="fillThemeColor">Fill Color</label></div>
+            <div class="color-field">
+              <input type="color" id="fillThemeColor" class="swatch" value="#181818" />
+            </div>
+
+            <div><label>Gradient Colors</label></div>
+            <div class="color-field">
+              <input type="color" id="gradColorA" class="swatch" value="#7c5cff" title="Gradient Color A" />
+              <input type="color" id="gradColorB" class="swatch" value="#1DB954" title="Gradient Color B" />
+            </div>
+
+            <div><label for="themePreview">Preview</label></div>
+            <div id="themePreview" class="fullrow">
+              <div class="blob b1" style="left:-40px; top:-30px; background: radial-gradient(closest-side, rgba(124,92,255,.9), rgba(124,92,255,0));"></div>
+              <div class="blob b2" style="right:-60px; bottom:-40px; background: radial-gradient(closest-side, rgba(29,185,84,.9), rgba(29,185,84,0));"></div>
+              <div class="blob b3" style="left:40%; top:10%; background: radial-gradient(closest-side, rgba(30,215,96,.8), rgba(30,215,96,0));"></div>
+            </div>
+          </div>
+
+          <div class="settings-actions">
+            <button id="settingsConfirmButton">Confirm</button>
+            <button onclick="goBackToMain()">Back</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Chat Screen -->
+      <div id="chatScreen" style="display:none;">
+        <div id="chatHeader">
+          <h2>Chat Room: <span id="roomCode"></span></h2>
+          <div>
+            <button id="startJoinCallButton">Start Call</button>
+            <button id="leaveRoomButton" onclick="leaveRoom()">Leave Room</button>
+          </div>
+        </div>
+
+        <div id="chatWindow"></div>
+
+        <div id="chatControls">
+          <div id="messageControls">
+            <input id="messageInput" type="text" placeholder="Type a message..." maxlength="150" onkeydown="handleEnter(event)" />
+            <button id="sendButton">Send</button>
+          </div>
+
+          <div id="fileControls">
+            <input type="file" id="fileInput" style="display:none;" />
+            <label for="fileInput" id="chooseFileButton">Upload File</label>
+          </div>
+
+          <div id="autoScrollControls">
+            <label id="autoScrollLabel"><input type="checkbox" id="autoScrollCheckbox" checked /> Auto Scroll</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================== Apps & Games (inlined g.html) =================== -->
+      <div id="appsScreen" aria-label="Apps & Games">
+        <h2 style="text-align:center; margin:8px 0 12px;">Apps &amp; Games</h2>
+        <div style="text-align:center; margin-bottom:12px;">
+          <button id="appsBackBtn" onclick="backFromApps()">Back</button>
+        </div>
+
+        <section class="apps-card">
+          <div class="apps-row">
+            <h3>Games</h3>
+            <!-- Buttons are generated by JS from `sections.games` and open in a new tab -->
+            <div id="appsGamesRow" class="apps-row"></div>
+          </div>
+        </section>
+
+        <section class="apps-card">
+          <div class="apps-row">
+            <h3>Apps</h3>
+            <!-- Buttons are generated by JS from `sections.apps` and open in a new tab -->
+            <div id="appsAppsRow" class="apps-row"></div>
+          </div>
+        </section>
+      </div>
+      <!-- ==================================================================== -->
+    </main>
+  </div>
+
+  <!-- Persistent Call Menu (left) -->
+  <aside id="callMenu" aria-label="Call Menu">
+    <h3>Call Menu</h3>
+    <div>Active Call: <span id="callRoomLabel">-</span></div>
+
+    <!-- Optional self-status line (no JS yet) -->
+    <div style="margin:6px 0 10px; font-size:13px; opacity:.9;">
+      You are: <span id="selfStatusText">Unmuted • Undeafened</span>
+    </div>
+
+    <div id="callParticipants" style="margin-top:6px;"></div>
+
+    <!-- Controls -->
+    <div style="position:absolute; left:12px; right:12px; bottom:12px; display:grid; gap:8px;">
+      <!-- NEW: Mute / Deafen (added above other controls) -->
+      <button id="muteBtn"   style="padding:14px; border-radius:14px; background:#ffd60a; color:#000; font-weight:700;">Mute</button>
+      <button id="deafenBtn" style="padding:14px; border-radius:14px; background:#ff4d4f; color:#fff; font-weight:700;">Deafen</button>
+
+      <!-- Existing controls -->
+      <button id="shareScreenBtn"  style="padding:14px; border-radius:14px; background:#21cf00; color:#000; font-weight:700;">Share Screen</button>
+      <button id="enableCameraBtn" style="padding:14px; border-radius:14px; background:#21cf00; color:#000; font-weight:700;">Enable Camera</button>
+      <button id="leaveCallBtn"    style="padding:14px; border-radius:14px; background:#111; color:#fff; font-weight:700; border:1px solid #333;">Leave Call</button>
+    </div>
+  </aside>
+
+  <!-- Viewer overlay when clicking a participant -->
+  <section id="callViewer" aria-label="Call Viewer">
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+      <button id="callViewerBackBtn" style="padding:8px 12px; border-radius:10px; background:#21cf00; color:#000; font-weight:700;">Back</button>
+      <div id="callViewerTitle" style="font-size:18px; opacity:.9;"></div>
+    </div>
+    <div id="callViewerContent" style="height: calc(100% - 54px);"></div>
+  </section>
+
+  <!-- Black Screen Overlay -->
+  <div id="blackScreen"></div>
+
+  <!-- App -->
+  <script src="app.js"></script>
+  <script>
+    // Privacy cloak: Shift + Z
+    document.addEventListener('keydown', (e) => {
+      if (e.shiftKey && e.key.toLowerCase() === 'z') {
+        const el = document.getElementById('blackScreen');
+        el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+      }
+    });
+
+    // Settings nav
+    function goToSettings(){
+      document.getElementById("mainScreen").style.display = "none";
+      document.getElementById("settingsScreen").style.display = "block";
+      document.getElementById("appsScreen").style.display = "none";
+      document.getElementById("chatScreen").style.display = "none";
+    }
+    function goBackToMain(){
+      document.getElementById("settingsScreen").style.display = "none";
+      document.getElementById("mainScreen").style.display = "block";
+      document.getElementById("appsScreen").style.display = "none";
+      document.getElementById("chatScreen").style.display = "none";
+    }
+
+    // Account/login nav
+    function goToMakeAccount(){
+      document.getElementById("entryScreen").style.display = "none";
+      document.getElementById("makeAccountScreen").style.display = "block";
+    }
+    function goToLogin(){
+      document.getElementById("entryScreen").style.display = "none";
+      document.getElementById("loginScreen").style.display = "block";
+    }
+
+    // ================= Apps section =================
+    function goToApps(){
+      document.getElementById("mainScreen").style.display = "none";
+      document.getElementById("settingsScreen").style.display = "none";
+      document.getElementById("chatScreen").style.display = "none";
+      document.getElementById("appsScreen").style.display = "block";
+    }
+    function backFromApps(){ goBackToMain(); }
+
+    // Build buttons from the same config used in g.html
+    const sections = {
+      games: [
+        { name: "Retro Bowl", link: "g/retro.html" },
+        { name: "Minecraft", link: "g/eagler.html" },
+        { name: "Flappy Bird", link: "g/flappybird/index.html" },
+        { name: "Geometry Dash", link: "g/gd.html" },
+        { name: "Radius Raid", link: "g/radiusraid.html" },
+        { name: "Super Mario Bros", link: "g/superm.html" },
+        { name: "Pizza Tower", link: "g/pt/launcher.html" },
+        { name: "Cookie Clicker", link: "g/cookieclicker/index.html" },
+        { name: "Plants vs. Zombies", link: "g/plants/index.html" },
+        { name: "FNAF", link: "g/fred.html" },
+        { name: "Appel", link: "g/appel.html" },
+        { name: "Paper.io", link: "g/paper.html" },
+        { name: "Drive Mad", link: "g/drivemad/drivemad.html" },
+        { name: "Tic Tac Toe", link: "g/tictac/index.html" },
+        { name: "Bottle Popping Sim", link: "g/bps.html" },
+        { name: "Slope", link: "g/slope.html" },
+        { name: "Chrome Dino", link: "g/chromedino/index.html" },
+        { name: "Sand Game", link: "g/sandgame.html" }
+      ],
+      apps: [
+        { name: "Calculator", link: "g/calc/index.html" },
+        { name: "Clock", link: "time.html" },
+        { name: "Text Reverser", link: "g/textreverser.html" },
+      ]
+    };
+
+    function makeButton(text, url){
+      const btn = document.createElement('button');
+      btn.textContent = text;
+      // Open in a NEW TAB without altering appearance (no <a> styling needed)
+      btn.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
+      return btn;
+    }
+
+    (function buildAppsUI(){
+      const gamesWrap = document.getElementById('appsGamesRow');
+      const appsWrap  = document.getElementById('appsAppsRow');
+
+      sections.games.forEach(item => gamesWrap.appendChild(makeButton(item.name, item.link)));
+      sections.apps.forEach(item  => appsWrap.appendChild(makeButton(item.name, item.link)));
+    })();
+  </script>
+</body>
+</html>

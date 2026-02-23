@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale: 1.0">
+    <title>Clock & Timer</title>
+    <link rel="icon" href="https://i.ibb.co/YT6qGW8/favicon.png" type="image/png">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Main container styling */
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            flex-direction: column;
+            background-color: rgb(12, 12, 12);
+            color: white;
+        }
+
+        /* Timer input and labels */
+        .timer-container {
+            display: flex;
+            flex-direction: column;
+            position: absolute;
+            top: 20px;
+            left: 20px;
+        }
+
+        label {
+            margin-bottom: 5px;
+        }
+
+        input, select, button {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-size: 1em;
+        }
+
+        button {
+            padding: 12px 24px;
+            margin: 10px 5px;
+            background-color: #4caf50;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease-in-out;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        button:hover {
+            background-color: #45a049;
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(0, 179, 89, 0.7);
+        }
+
+        #time {
+            font-size: 5em;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        #specificTimer {
+            margin-top: 20px;
+            font-size: 1.5em;
+        }
+
+        #backButton {
+            margin-top: 20px;
+        }
+
+        /* Period text styling */
+        #period {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 1.5em;
+            background-color: rgba(0, 0, 0, 0.6);
+            padding: 5px 10px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="timer-container">
+        <label for="specific-time">Set a Timer to a Specific Time</label>
+        <input type="time" id="specific-time">
+        <button id="setTimer">Set Timer</button>
+    </div>
+
+    <div id="specificTimer"></div>
+    <div id="time"></div>
+    <button id="backButton" onclick="goBack()">Back to Main</button>
+
+    <!-- Display current period -->
+    <div id="period"></div>
+
+    <script>
+        // Function to get the current time in EST in 12-hour format with AM/PM
+        function getTimeInEST() {
+            const options = { timeZone: 'America/New_York', hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' };
+            const time = new Date().toLocaleTimeString('en-US', options);
+            return time;
+        }
+
+        // Function to update the live clock timer
+        function updateTime() {
+            const timeElement = document.getElementById('time');
+            timeElement.textContent = getTimeInEST();
+            updatePeriod();
+        }
+
+        // Function to determine and update the current school period
+        function updatePeriod() {
+            const now = new Date();
+            const currentTime = now.getHours() * 60 + now.getMinutes(); // Time in minutes
+
+            const periods = [
+                { start: 8 * 60 + 36, end: 9 * 60 + 22, name: 'Period 1' },
+                { start: 9 * 60 + 22, end: 10 * 60 + 9, name: 'Period 2' },
+                { start: 10 * 60 + 9, end: 10 * 60 + 56, name: 'Period 3' },
+                { start: 10 * 60 + 56, end: 11 * 60 + 42, name: 'Period 4' },
+                { start: 11 * 60 + 42, end: 12 * 60 + 25, name: 'Lunch' },
+                { start: 12 * 60 + 25, end: 13 * 60 + 14, name: 'Period 6' },
+                { start: 13 * 60 + 14, end: 14 * 60 + 1, name: 'Period 7' },
+                { start: 14 * 60 + 1, end: 14 * 60 + 48, name: 'Period 8' }
+            ];
+
+            const periodElement = document.getElementById('period');
+            let currentPeriod = 'Not in School';
+
+            for (const period of periods) {
+                if (currentTime >= period.start && currentTime < period.end) {
+                    currentPeriod = period.name;
+                    break;
+                }
+            }
+
+            periodElement.textContent = `Current Period: ${currentPeriod}`;
+        }
+
+        // Variable to store the current timer interval
+        let currentTimerInterval = null;
+
+        // Function to handle specific timer logic
+        function setSpecificTimer() {
+            const specificTimeInput = document.getElementById('specific-time').value;
+            const specificTimerElement = document.getElementById('specificTimer');
+
+            if (!specificTimeInput) return alert('Please set a valid time.');
+
+            const now = new Date();
+            const [hours, minutes] = specificTimeInput.split(':').map(Number);
+            const targetTime = new Date();
+
+            targetTime.setHours(hours, minutes, 0, 0);
+
+            // Adjust for next day if target time is earlier than the current time
+            if (targetTime <= now) {
+                targetTime.setDate(targetTime.getDate() + 1);
+            }
+
+            // Clear the previous timer if it exists
+            if (currentTimerInterval) {
+                clearInterval(currentTimerInterval);
+                currentTimerInterval = null;
+            }
+
+            // Start a new timer
+            currentTimerInterval = setInterval(() => {
+                const currentTime = new Date();
+                const timeLeft = targetTime - currentTime;
+
+                if (timeLeft <= 0) {
+                    clearInterval(currentTimerInterval);
+                    currentTimerInterval = null;
+                    specificTimerElement.textContent = 'Timer expired!';
+                    setTimeout(() => {
+                        specificTimerElement.textContent = '';
+                    }, 3000);
+                    return;
+                }
+
+                const hoursLeft = Math.floor(timeLeft / (1000 * 60 * 60));
+                const minutesLeft = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
+                const secondsLeft = Math.floor((timeLeft % (1000 * 60)) / 1000);
+
+                specificTimerElement.textContent = `Time left: ${hoursLeft}h ${minutesLeft}m ${secondsLeft}s`;
+            }, 1000);
+        }
+
+        // Back button functionality
+        function goBack() {
+            window.location.href = 'main.html';
+        }
+
+        // Event listener for setting the specific timer
+        document.getElementById('setTimer').addEventListener('click', setSpecificTimer);
+
+        // Start the live clock timer
+        setInterval(updateTime, 1000);
+        updateTime();
+    </script>
+</body>
+</html>
